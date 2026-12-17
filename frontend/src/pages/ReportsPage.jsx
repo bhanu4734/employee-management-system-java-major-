@@ -1,306 +1,292 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Bar, Doughnut, Line } from 'react-chartjs-2';
 import {
   Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement,
   BarElement, ArcElement, Title, Tooltip, Legend, Filler
 } from 'chart.js';
-import { dashboardAPI, employeeAPI, attendanceAPI } from '../services/api';
-import { PageHeader, Card, Btn } from '../components/common';
-import { Download, BarChart3, Users, CalendarCheck, CreditCard } from 'lucide-react';
+import { dashboardAPI, employeeAPI, getErrorMessage } from '../services/api';
+import { PageHeader, Card, CardHeader, Btn, StatCard, Spinner } from '../components/common';
+import { Download, BarChart3, Users, CalendarCheck, CreditCard, UserCheck, Activity, Star, Wallet, FileClock, Building2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, ArcElement, Title, Tooltip, Legend, Filler);
+ChartJS.defaults.font.family = 'Inter, system-ui, sans-serif';
+ChartJS.defaults.color = '#64748B';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const PALETTE = ['#1D4ED8', '#0E9F6E', '#D97706', '#7C3AED', '#0891B2', '#DC2626', '#64748B'];
 
+const tooltip = { backgroundColor: '#0F172A', padding: 10, cornerRadius: 6, titleFont: { weight: '600' }, displayColors: false };
 const chartBase = {
-  responsive: true,
-  maintainAspectRatio: false,
-  plugins: {
-    legend: { display: false },
-    tooltip: { bodyFont: { family: 'DM Sans' }, titleFont: { family: 'Syne' } }
-  },
+  responsive: true, maintainAspectRatio: false,
+  plugins: { legend: { display: false }, tooltip },
   scales: {
-    x: { grid: { display: false }, ticks: { font: { family: 'DM Sans', size: 11 }, color: '#9CA3AF' } },
-    y: { grid: { color: '#F3F4F6' }, ticks: { font: { family: 'DM Sans', size: 11 }, color: '#9CA3AF' } }
-  }
+    x: { grid: { display: false }, border: { display: false } },
+    y: { grid: { color: '#F1F5F9' }, border: { display: false }, beginAtZero: true },
+  },
+};
+const donutBase = {
+  responsive: true, maintainAspectRatio: false, cutout: '66%',
+  plugins: {
+    legend: { display: true, position: 'bottom', labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, padding: 14, font: { size: 12 } } },
+    tooltip,
+  },
 };
 
-const donutBase = {
-  responsive: true,
-  maintainAspectRatio: false,
-  plugins: {
-    legend: {
-      display: true,
-      position: 'bottom',
-      labels: { font: { family: 'DM Sans', size: 11 }, color: '#6B7280', padding: 14, boxWidth: 10 }
-    },
-    tooltip: { bodyFont: { family: 'DM Sans' } }
-  }
+const SampleTag = () => (
+  <span title="Illustrative data — attendance history is not yet available from the API"
+    style={{ fontSize: 11, fontWeight: 500, color: '#64748B', background: '#F1F5F9', border: '1px solid #E2E8F0', borderRadius: 6, padding: '2px 8px', whiteSpace: 'nowrap' }}>
+    Sample data
+  </span>
+);
+
+const NoData = ({ text }) => (
+  <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748B', fontSize: 14 }}>{text}</div>
+);
+
+const inr = (v) => {
+  const n = Number(v || 0);
+  if (n >= 1e7) return `₹${(n / 1e7).toFixed(2)} Cr`;
+  if (n >= 1e5) return `₹${(n / 1e5).toFixed(1)} L`;
+  return `₹${n.toLocaleString('en-IN')}`;
 };
+const pretty = (s) => s ? s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, ' ') : s;
 
 export default function ReportsPage() {
   const [stats, setStats] = useState(null);
+  const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('overview');
 
   useEffect(() => {
-    dashboardAPI.getStats()
-      .then(r => setStats(r.data.data))
-      .catch(() => toast.error('Failed to load report data'))
+    Promise.all([dashboardAPI.getStats(), employeeAPI.getOptions()])
+      .then(([s, e]) => { setStats(s.data.data); setEmployees(e.data?.data?.content || []); })
+      .catch(err => toast.error(getErrorMessage(err, 'Failed to load report data')))
       .finally(() => setLoading(false));
   }, []);
+
+  // Headcount at the end of each of the last 12 months, from joining dates
+  const headcount = useMemo(() => {
+    const now = new Date();
+    const points = [];
+    for (let i = 11; i >= 0; i--) {
+      const end = new Date(now.getFullYear(), now.getMonth() - i + 1, 0);
+      const count = employees.filter(e => e.joiningDate && new Date(e.joiningDate) <= end && e.status !== 'TERMINATED').length;
+      points.push({ label: `${MONTHS[end.getMonth()]} ${String(end.getFullYear()).slice(2)}`, count });
+    }
+    return points;
+  }, [employees]);
+
+  const byDepartment = useMemo(() => {
+    const map = {};
+    employees.forEach(e => { const k = e.departmentName || 'Unassigned'; map[k] = (map[k] || 0) + 1; });
+    return Object.entries(map).sort((a, b) => b[1] - a[1]);
+  }, [employees]);
+
+  const byStatus = useMemo(() => {
+    const map = { ACTIVE: 0, ON_LEAVE: 0, INACTIVE: 0, TERMINATED: 0 };
+    employees.forEach(e => { map[e.status] = (map[e.status] || 0) + 1; });
+    return map;
+  }, [employees]);
 
   const handleExportCSV = () => {
     const rows = [
       ['Metric', 'Value'],
-      ['Total Employees', stats?.totalEmployees],
-      ['Active Employees', stats?.activeEmployees],
-      ['Total Departments', stats?.totalDepartments],
-      ['Attendance Rate', `${stats?.attendanceRate}%`],
-      ['Employees on Leave', stats?.employeesOnLeave],
-      ['Pending Leave Requests', stats?.pendingLeaveRequests],
-      ['Average Performance Rating', stats?.averagePerformanceRating],
+      ['Total employees', stats?.totalEmployees],
+      ['Active employees', stats?.activeEmployees],
+      ['Departments', stats?.totalDepartments],
+      ['Attendance rate today (%)', stats?.attendanceRate],
+      ['Approved leaves', stats?.employeesOnLeave],
+      ['Pending leave requests', stats?.pendingLeaveRequests],
+      ['Average performance rating', stats?.averagePerformanceRating],
+      ['Payroll this month (INR)', stats?.totalPayroll ?? 0],
+      [],
+      ['Department', 'Employees'],
+      ...byDepartment,
     ];
-    const csv = rows.map(r => r.join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv' });
+    const csv = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url; a.download = 'ems_report.csv'; a.click();
+    a.href = url; a.download = `ems_report_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
     URL.revokeObjectURL(url);
     toast.success('Report exported');
   };
+
+  if (loading) return <div style={{ padding: 80 }}><Spinner size={32} /></div>;
 
   const tabs = [
     { id: 'overview', label: 'Overview', icon: BarChart3 },
     { id: 'employees', label: 'Employees', icon: Users },
     { id: 'attendance', label: 'Attendance', icon: CalendarCheck },
-    { id: 'payroll', label: 'Payroll', icon: CreditCard },
+    { id: 'payroll', label: 'Payroll & Leave', icon: CreditCard },
   ];
 
-  // Mock data for charts
-  const empGrowthData = {
-    labels: MONTHS,
-    datasets: [{
-      label: 'Headcount',
-      data: [120, 132, 138, 145, 150, 155, 160, 168, 175, 180, 192, 200],
-      fill: true,
-      borderColor: '#2563EB',
-      backgroundColor: 'rgba(37,99,235,0.07)',
-      borderWidth: 2.5, tension: 0.4, pointRadius: 3, pointBackgroundColor: '#2563EB'
-    }]
-  };
+  const headcountChart = (
+    <Line data={{
+      labels: headcount.map(p => p.label),
+      datasets: [{ data: headcount.map(p => p.count), fill: true, borderColor: '#1D4ED8', backgroundColor: 'rgba(29,78,216,0.06)', borderWidth: 2, tension: 0.3, pointRadius: 0, pointHoverRadius: 4, pointBackgroundColor: '#1D4ED8' }],
+    }} options={{ ...chartBase, scales: { ...chartBase.scales, y: { ...chartBase.scales.y, ticks: { precision: 0 } } } }} />
+  );
 
-  const deptDistData = {
-    labels: ['Engineering', 'HR', 'Finance', 'Marketing', 'Operations'],
-    datasets: [{
-      data: [45, 12, 18, 25, 20],
-      backgroundColor: ['#2563EB', '#10B981', '#F59E0B', '#7C3AED', '#14B8A6'],
-      borderWidth: 0, hoverOffset: 6
-    }]
-  };
+  const deptChart = byDepartment.length ? (
+    <Doughnut data={{
+      labels: byDepartment.map(([k]) => k),
+      datasets: [{ data: byDepartment.map(([, v]) => v), backgroundColor: PALETTE, borderWidth: 2, borderColor: '#fff', hoverOffset: 4 }],
+    }} options={donutBase} />
+  ) : <NoData text="No employees yet" />;
 
-  const attendanceTrendData = {
-    labels: MONTHS,
-    datasets: [{
-      label: 'Attendance %',
-      data: [91, 87, 94, 89, 96, 93, 88, 95, 92, 90, 94, 88],
-      backgroundColor: MONTHS.map(() => '#10B98120'),
-      borderColor: '#10B981',
-      borderWidth: 2, borderRadius: 6, hoverBackgroundColor: '#10B98140'
-    }]
-  };
-
-  const payrollTrendData = {
-    labels: stats?.monthlyPayrollTrend?.map(d => MONTHS[(d.month || 1) - 1]) || MONTHS,
-    datasets: [{
-      label: 'Payroll (₹K)',
-      data: stats?.monthlyPayrollTrend?.map(d => Number(d.total || 0) / 1000) || [],
-      backgroundColor: '#2563EB20',
-      borderColor: '#2563EB',
-      borderWidth: 2, borderRadius: 6
-    }]
-  };
-
-  const leaveDistData = {
-    labels: stats?.leaveTypeDistribution?.map(d => d.type) || ['ANNUAL', 'SICK', 'CASUAL'],
-    datasets: [{
-      data: stats?.leaveTypeDistribution?.map(d => d.count) || [10, 5, 8],
-      backgroundColor: ['#2563EB', '#10B981', '#F59E0B', '#EF4444', '#7C3AED', '#14B8A6'],
-      borderWidth: 0, hoverOffset: 6
-    }]
-  };
-
-  if (loading) return <div style={{ padding: 60, textAlign: 'center', color: '#9CA3AF' }}>Loading reports…</div>;
+  const attendanceSample = [91, 87, 94, 89, 96, 93, 88, 95, 92, 90, 94, 88];
+  const leaveDist = stats?.leaveTypeDistribution || [];
+  const payrollTrend = stats?.monthlyPayrollTrend || [];
 
   return (
     <div>
       <PageHeader
         title="Reports & Analytics"
-        subtitle="Comprehensive workforce insights and metrics"
-        actions={
-          <Btn icon={Download} variant="secondary" onClick={handleExportCSV}>
-            Export CSV
-          </Btn>
-        }
+        subtitle="Workforce metrics across headcount, attendance, payroll and leave"
+        actions={<Btn icon={Download} variant="secondary" onClick={handleExportCSV}>Export CSV</Btn>}
       />
 
-      {/* Tab nav */}
-      <div style={{ display: 'flex', gap: 4, marginBottom: 24, background: '#F3F4F6', borderRadius: 12, padding: 4, width: 'fit-content' }}>
-        {tabs.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            onClick={() => setActiveTab(id)}
-            style={{
-              display: 'flex', alignItems: 'center', gap: 7, padding: '8px 16px',
-              borderRadius: 9, border: 'none', cursor: 'pointer', fontFamily: 'DM Sans,sans-serif',
-              fontSize: 13, fontWeight: 600, transition: 'all 0.15s',
-              background: activeTab === id ? '#fff' : 'transparent',
-              color: activeTab === id ? '#111827' : '#6B7280',
-              boxShadow: activeTab === id ? '0 1px 4px rgba(0,0,0,0.08)' : 'none'
-            }}
-          >
-            <Icon size={14} />
-            {label}
-          </button>
-        ))}
+      {/* Tabs */}
+      <div role="tablist" style={{ display: 'flex', gap: 4, marginBottom: 24, borderBottom: '1px solid #E2E8F0' }}>
+        {tabs.map(({ id, label, icon: Icon }) => {
+          const active = activeTab === id;
+          return (
+            <button key={id} role="tab" aria-selected={active} onClick={() => setActiveTab(id)}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', marginBottom: -1,
+                border: 'none', borderBottom: `2px solid ${active ? '#1D4ED8' : 'transparent'}`, background: 'none',
+                cursor: 'pointer', fontSize: 14, fontWeight: active ? 600 : 500,
+                color: active ? '#1D4ED8' : '#64748B', transition: 'color 0.15s, border-color 0.15s',
+              }}>
+              <Icon size={16} /> {label}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Overview tab */}
       {activeTab === 'overview' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {/* KPI cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 14 }}>
-            {[
-              { label: 'Total Employees', value: stats?.totalEmployees || 0, color: '#2563EB', bg: '#EFF6FF' },
-              { label: 'Active', value: stats?.activeEmployees || 0, color: '#10B981', bg: '#ECFDF5' },
-              { label: 'Attendance Rate', value: `${stats?.attendanceRate || 0}%`, color: '#7C3AED', bg: '#F5F3FF' },
-              { label: 'Avg Performance', value: `${stats?.averagePerformanceRating || 0}/5`, color: '#F59E0B', bg: '#FFFBEB' },
-            ].map(({ label, value, color, bg }) => (
-              <Card key={label}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>{label}</div>
-                <div style={{ fontSize: 28, fontWeight: 800, color, fontFamily: 'Syne,sans-serif' }}>{value}</div>
-              </Card>
-            ))}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(220px,1fr))', gap: 16 }}>
+            <StatCard title="Total employees" value={stats?.totalEmployees || 0} icon={Users} color="#1D4ED8" />
+            <StatCard title="Active employees" value={stats?.activeEmployees || 0} icon={UserCheck} color="#0E9F6E" />
+            <StatCard title="Attendance today" value={`${stats?.attendanceRate || 0}%`} icon={Activity} color="#0891B2" />
+            <StatCard title="Average rating" value={`${stats?.averagePerformanceRating || 0} / 5`} icon={Star} color="#D97706" />
           </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '3fr 2fr', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,3fr) minmax(0,2fr)', gap: 16 }}>
             <Card>
-              <h4 style={{ fontFamily: 'Syne,sans-serif', fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 4 }}>Employee Growth</h4>
-              <p style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 20 }}>Headcount over 12 months</p>
-              <div style={{ height: 220 }}>
-                <Line data={empGrowthData} options={chartBase} />
-              </div>
+              <CardHeader title="Headcount" subtitle="Employees on roll at month end, last 12 months" />
+              <div style={{ height: 240 }}>{headcountChart}</div>
             </Card>
             <Card>
-              <h4 style={{ fontFamily: 'Syne,sans-serif', fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 4 }}>Department Distribution</h4>
-              <p style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 20 }}>Employees per department</p>
-              <div style={{ height: 220 }}>
-                <Doughnut data={deptDistData} options={donutBase} />
-              </div>
+              <CardHeader title="Employees by department" subtitle="Current distribution" />
+              <div style={{ height: 240 }}>{deptChart}</div>
             </Card>
           </div>
         </div>
       )}
 
-      {/* Employees tab */}
       {activeTab === 'employees' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-            <Card>
-              <h4 style={{ fontFamily: 'Syne,sans-serif', fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 4 }}>Headcount Growth</h4>
-              <p style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 20 }}>Monthly employee count</p>
-              <div style={{ height: 240 }}>
-                <Line data={empGrowthData} options={chartBase} />
-              </div>
-            </Card>
-            <Card>
-              <h4 style={{ fontFamily: 'Syne,sans-serif', fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 4 }}>By Department</h4>
-              <p style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 20 }}>Distribution across teams</p>
-              <div style={{ height: 240 }}>
-                <Doughnut data={deptDistData} options={donutBase} />
-              </div>
-            </Card>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,minmax(0,1fr))', gap: 16 }}>
+            <StatCard title="Active" value={byStatus.ACTIVE} color="#0E9F6E" />
+            <StatCard title="On leave" value={byStatus.ON_LEAVE} color="#D97706" />
+            <StatCard title="Inactive" value={byStatus.INACTIVE} color="#64748B" />
+            <StatCard title="Terminated" value={byStatus.TERMINATED} color="#DC2626" />
           </div>
-          {/* Status breakdown */}
-          <Card>
-            <h4 style={{ fontFamily: 'Syne,sans-serif', fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 16 }}>Status Breakdown</h4>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12 }}>
-              {[
-                { label: 'Active', value: stats?.activeEmployees || 0, color: '#10B981', bg: '#ECFDF5' },
-                { label: 'On Leave', value: stats?.employeesOnLeave || 0, color: '#F59E0B', bg: '#FFFBEB' },
-                { label: 'Inactive', value: (stats?.totalEmployees || 0) - (stats?.activeEmployees || 0) - (stats?.employeesOnLeave || 0), color: '#6B7280', bg: '#F9FAFB' },
-                { label: 'Total', value: stats?.totalEmployees || 0, color: '#2563EB', bg: '#EFF6FF' },
-              ].map(({ label, value, color, bg }) => (
-                <div key={label} style={{ background: bg, borderRadius: 14, padding: '16px 20px', textAlign: 'center' }}>
-                  <div style={{ fontSize: 26, fontWeight: 800, color, fontFamily: 'Syne,sans-serif', marginBottom: 4 }}>{value}</div>
-                  <div style={{ fontSize: 12, color: '#6B7280', fontWeight: 600 }}>{label}</div>
-                </div>
-              ))}
+          <Card padding="0">
+            <div style={{ padding: '20px 20px 0' }}>
+              <CardHeader title="Department breakdown" subtitle="Headcount and share of workforce" />
             </div>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+              <thead>
+                <tr style={{ background: '#F8FAFC' }}>
+                  {['Department', 'Employees', 'Share'].map((h, i) => (
+                    <th key={h} style={{ padding: '10px 20px', textAlign: i ? 'right' : 'left', fontSize: 12, fontWeight: 600, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.04em', borderTop: '1px solid #E2E8F0', borderBottom: '1px solid #E2E8F0' }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {byDepartment.length === 0 && (
+                  <tr><td colSpan={3} style={{ padding: 32, textAlign: 'center', color: '#64748B' }}>No employees yet</td></tr>
+                )}
+                {byDepartment.map(([dept, count], i) => {
+                  const pct = employees.length ? Math.round(count / employees.length * 100) : 0;
+                  return (
+                    <tr key={dept} className="ems-row" style={{ borderBottom: i === byDepartment.length - 1 ? 'none' : '1px solid #F1F5F9' }}>
+                      <td style={{ padding: '12px 20px', color: '#0F172A', fontWeight: 500 }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                          <Building2 size={16} color="#64748B" /> {dept}
+                        </span>
+                      </td>
+                      <td style={{ padding: '12px 20px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{count}</td>
+                      <td style={{ padding: '12px 20px', textAlign: 'right', width: 240 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'flex-end' }}>
+                          <div style={{ width: 140, height: 6, background: '#F1F5F9', borderRadius: 99, overflow: 'hidden' }}>
+                            <div style={{ width: `${pct}%`, height: '100%', background: '#1D4ED8' }} />
+                          </div>
+                          <span style={{ width: 40, fontVariantNumeric: 'tabular-nums', color: '#334155' }}>{pct}%</span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </Card>
         </div>
       )}
 
-      {/* Attendance tab */}
       {activeTab === 'attendance' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(220px,1fr))', gap: 16 }}>
+            <StatCard title="Attendance today" value={`${stats?.attendanceRate || 0}%`} icon={Activity} color="#0891B2" subtitle="Present employees / total employees" />
+            <StatCard title="Approved leaves" value={stats?.employeesOnLeave || 0} icon={CalendarCheck} color="#D97706" />
+          </div>
           <Card>
-            <h4 style={{ fontFamily: 'Syne,sans-serif', fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 4 }}>Monthly Attendance Rate (%)</h4>
-            <p style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 20 }}>Organization-wide attendance percentage by month</p>
-            <div style={{ height: 260 }}>
-              <Bar data={attendanceTrendData} options={{ ...chartBase, scales: { ...chartBase.scales, y: { ...chartBase.scales.y, min: 60, max: 100 } } }} />
+            <CardHeader title="Monthly attendance rate" subtitle="Organization-wide, % of working days" actions={<SampleTag />} />
+            <div style={{ height: 280 }}>
+              <Bar data={{
+                labels: MONTHS,
+                datasets: [{ data: attendanceSample, backgroundColor: '#0E9F6E', borderRadius: 4, maxBarThickness: 36 }],
+              }} options={{ ...chartBase, scales: { ...chartBase.scales, y: { ...chartBase.scales.y, beginAtZero: false, min: 60, max: 100 } } }} />
             </div>
           </Card>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14 }}>
-            {[
-              { label: 'Avg Attendance', value: '91.8%', color: '#10B981' },
-              { label: 'Best Month', value: 'May (96%)', color: '#2563EB' },
-              { label: 'Needs Attention', value: 'Feb (87%)', color: '#EF4444' },
-            ].map(({ label, value, color }) => (
-              <Card key={label}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>{label}</div>
-                <div style={{ fontSize: 22, fontWeight: 800, color, fontFamily: 'Syne,sans-serif' }}>{value}</div>
-              </Card>
-            ))}
-          </div>
         </div>
       )}
 
-      {/* Payroll tab */}
       {activeTab === 'payroll' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 16 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(220px,1fr))', gap: 16 }}>
+            <StatCard title="Payroll this month" value={stats?.totalPayroll ? inr(stats.totalPayroll) : '—'} icon={Wallet} color="#1D4ED8" />
+            <StatCard title="Pending leave requests" value={stats?.pendingLeaveRequests || 0} icon={FileClock} color="#DC2626" />
+            <StatCard title="Departments" value={stats?.totalDepartments || 0} icon={Building2} color="#7C3AED" />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(0,1fr)', gap: 16 }}>
             <Card>
-              <h4 style={{ fontFamily: 'Syne,sans-serif', fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 4 }}>Monthly Payroll (₹K)</h4>
-              <p style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 20 }}>Total disbursement by month</p>
-              <div style={{ height: 240 }}>
-                <Bar data={payrollTrendData} options={chartBase} />
+              <CardHeader title="Monthly payroll" subtitle={`Net disbursement, ${new Date().getFullYear()} (₹ thousands)`} />
+              <div style={{ height: 260 }}>
+                {payrollTrend.length ? (
+                  <Bar data={{
+                    labels: MONTHS,
+                    datasets: [{ data: MONTHS.map((_, i) => Number(payrollTrend.find(d => d.month === i + 1)?.total || 0) / 1000), backgroundColor: '#1D4ED8', borderRadius: 4, maxBarThickness: 40 }],
+                  }} options={chartBase} />
+                ) : <NoData text="No payroll processed this year" />}
               </div>
             </Card>
             <Card>
-              <h4 style={{ fontFamily: 'Syne,sans-serif', fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 4 }}>Leave Distribution</h4>
-              <p style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 20 }}>By leave type</p>
-              <div style={{ height: 240 }}>
-                <Doughnut data={leaveDistData} options={donutBase} />
+              <CardHeader title="Leave by type" subtitle="Approved requests" />
+              <div style={{ height: 260 }}>
+                {leaveDist.length ? (
+                  <Doughnut data={{
+                    labels: leaveDist.map(d => pretty(d.type)),
+                    datasets: [{ data: leaveDist.map(d => d.count), backgroundColor: PALETTE, borderWidth: 2, borderColor: '#fff', hoverOffset: 4 }],
+                  }} options={donutBase} />
+                ) : <NoData text="No approved leave yet" />}
               </div>
             </Card>
           </div>
-          <Card>
-            <h4 style={{ fontFamily: 'Syne,sans-serif', fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 16 }}>Payroll Summary</h4>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12 }}>
-              {[
-                { label: 'This Month', value: stats?.totalPayroll ? `₹${(Number(stats.totalPayroll)/100000).toFixed(1)}L` : '—', color: '#2563EB' },
-                { label: 'Pending Requests', value: stats?.pendingLeaveRequests || 0, color: '#F59E0B' },
-                { label: 'Depts', value: stats?.totalDepartments || 0, color: '#10B981' },
-              ].map(({ label, value, color }) => (
-                <div key={label} style={{ borderRadius: 14, border: '1.5px solid #E5E7EB', padding: '16px 20px' }}>
-                  <div style={{ fontSize: 11, fontWeight: 700, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>{label}</div>
-                  <div style={{ fontSize: 22, fontWeight: 800, color, fontFamily: 'Syne,sans-serif' }}>{value}</div>
-                </div>
-              ))}
-            </div>
-          </Card>
         </div>
       )}
     </div>

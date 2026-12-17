@@ -4,6 +4,7 @@ import com.ems.dto.request.LeaveRequestDto;
 import com.ems.dto.response.ApiResponse;
 import com.ems.entity.LeaveRequest;
 import com.ems.entity.User;
+import com.ems.exception.BadRequestException;
 import com.ems.service.LeaveService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -64,7 +65,16 @@ public class LeaveController {
             @PathVariable Long id,
             @RequestBody Map<String, String> body,
             @AuthenticationPrincipal User currentUser) {
-        LeaveRequest.LeaveStatus status = LeaveRequest.LeaveStatus.valueOf(body.get("status"));
+        String rawStatus = body.get("status");
+        if (rawStatus == null || rawStatus.isBlank()) {
+            throw new BadRequestException("Review status is required");
+        }
+        LeaveRequest.LeaveStatus status;
+        try {
+            status = LeaveRequest.LeaveStatus.valueOf(rawStatus.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("Invalid review status: " + rawStatus);
+        }
         String comments = body.get("comments");
         return ResponseEntity.ok(ApiResponse.success(
                 leaveService.reviewLeave(id, status, comments, currentUser),

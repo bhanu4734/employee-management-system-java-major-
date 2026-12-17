@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { notificationAPI } from '../services/api';
+import { notificationAPI, getErrorMessage } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { PageHeader, Btn, Card, Modal, Input, Select } from '../components/common';
+import { PageHeader, Btn, Card, Modal, Input, Select, Textarea, IconBtn, EmptyState, Spinner, fmtEnum } from '../components/common';
 import { Bell, Plus, Check, Trash2, Info, AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -10,8 +10,8 @@ const typeIcon = (type) => {
   return map[type] || Bell;
 };
 const typeColor = (type) => {
-  const map = { INFO:'#2563EB', SUCCESS:'#10B981', WARNING:'#F59E0B', ERROR:'#EF4444', LEAVE:'#7C3AED', PAYROLL:'#14B8A6', ATTENDANCE:'#0EA5E9', PERFORMANCE:'#F59E0B' };
-  return map[type] || '#6B7280';
+  const map = { INFO:'#1D4ED8', SUCCESS:'#10B981', WARNING:'#F59E0B', ERROR:'#EF4444', LEAVE:'#7C3AED', PAYROLL:'#14B8A6', ATTENDANCE:'#0EA5E9', PERFORMANCE:'#F59E0B' };
+  return map[type] || '#64748B';
 };
 
 export default function NotificationsPage() {
@@ -26,9 +26,9 @@ export default function NotificationsPage() {
     setLoading(true);
     try {
       const res = await notificationAPI.getByUser(user.userId, { page: 0, size: 50 });
-      setNotifications(res.data.data.content || []);
-    } catch {
-      toast.error('Failed to load notifications');
+      setNotifications(res.data.data?.content || []);
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to load notifications'));
     } finally {
       setLoading(false);
     }
@@ -40,7 +40,7 @@ export default function NotificationsPage() {
     try {
       await notificationAPI.markRead(id);
       setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
-    } catch { toast.error('Failed to mark as read'); }
+    } catch (err) { toast.error(getErrorMessage(err, 'Failed to mark as read')); }
   };
 
   const handleDelete = async (id) => {
@@ -48,27 +48,30 @@ export default function NotificationsPage() {
       await notificationAPI.delete(id);
       setNotifications(prev => prev.filter(n => n.id !== id));
       toast.success('Notification deleted');
-    } catch { toast.error('Delete failed'); }
+    } catch (err) { toast.error(getErrorMessage(err, 'Delete failed')); }
   };
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    if (!form.title || !form.message) return toast.error('Fill required fields');
+    if (!form.title.trim() || !form.message.trim()) return toast.error('Fill required fields');
     setSaving(true);
     try {
-      await notificationAPI.create(form);
-      toast.success('Notification sent');
+      const res = await notificationAPI.create({ ...form, title: form.title.trim(), message: form.message.trim() });
+      toast.success(res.data?.message || 'Notification sent');
       setModal(false);
+      setForm({ title:'', message:'', type:'INFO', targetRole:'ALL' });
       load();
-    } catch { toast.error('Failed to send notification'); }
+    } catch (err) { toast.error(getErrorMessage(err, 'Failed to send notification')); }
     finally { setSaving(false); }
   };
 
   const handleMarkAllRead = async () => {
     const unread = notifications.filter(n => !n.read);
-    await Promise.allSettled(unread.map(n => notificationAPI.markRead(n.id)));
-    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-    toast.success('All marked as read');
+    const results = await Promise.allSettled(unread.map(n => notificationAPI.markRead(n.id)));
+    const done = new Set(unread.filter((_, i) => results[i].status === 'fulfilled').map(n => n.id));
+    setNotifications(prev => prev.map(n => (done.has(n.id) ? { ...n, read: true } : n)));
+    if (done.size === unread.length) toast.success('All marked as read');
+    else toast.error(`Could not mark ${unread.length - done.size} notification(s) as read`);
   };
 
   const unreadCount = notifications.filter(n => !n.read).length;
@@ -84,7 +87,8 @@ export default function NotificationsPage() {
     const diffHours = Math.floor(diffMins / 60);
     if (diffHours < 24) return `${diffHours}h ago`;
     const diffDays = Math.floor(diffHours / 24);
-    return `${diffDays}d ago`;
+    if (diffDays < 7) return `${diffDays}d ago`;
+    return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
   };
 
   return (
@@ -109,86 +113,43 @@ export default function NotificationsPage() {
       />
 
       {loading ? (
-        <div style={{ textAlign: 'center', padding: 60, color: '#9CA3AF' }}>Loading…</div>
+        <div style={{ padding: 60 }}><Spinner size={28} /></div>
       ) : notifications.length === 0 ? (
-        <Card style={{ textAlign: 'center', padding: '60px 20px' }}>
-          <Bell size={44} color="#D1D5DB" style={{ margin: '0 auto 16px' }} />
-          <p style={{ fontSize: 16, fontWeight: 600, color: '#374151', marginBottom: 6 }}>No notifications</p>
-          <p style={{ fontSize: 14, color: '#9CA3AF' }}>You're all caught up!</p>
+        <Card padding="0">
+          <EmptyState icon={Bell} title="No notifications" subtitle="You're all caught up." />
         </Card>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {notifications.map(n => {
+        <Card padding="0">
+          {notifications.map((n, i) => {
             const Icon = typeIcon(n.type);
             const color = typeColor(n.type);
             return (
-              <div
-                key={n.id}
-                style={{
-                  background: n.read ? '#fff' : '#FAFBFF',
-                  border: `1px solid ${n.read ? '#F3F4F6' : '#EFF6FF'}`,
-                  borderRadius: 16,
-                  padding: '16px 20px',
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: 14,
-                  transition: 'box-shadow 0.15s',
-                }}
-                onMouseEnter={e => e.currentTarget.style.boxShadow = '0 2px 12px rgba(0,0,0,0.06)'}
-                onMouseLeave={e => e.currentTarget.style.boxShadow = 'none'}
-              >
-                {/* Icon */}
-                <div style={{
-                  width: 40, height: 40, borderRadius: 12,
-                  background: color + '15',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0
-                }}>
-                  <Icon size={18} color={color} />
+              <div key={n.id} className="ems-row"
+                style={{ display: 'flex', alignItems: 'flex-start', gap: 14, padding: '16px 20px', borderBottom: i === notifications.length - 1 ? 'none' : '1px solid #F1F5F9', background: n.read ? '#fff' : '#F8FAFF' }}>
+                <div style={{ width: 36, height: 36, borderRadius: 8, background: color + '14', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <Icon size={17} color={color} />
                 </div>
-
-                {/* Content */}
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-                    <div>
-                      <p style={{ fontSize: 14, fontWeight: n.read ? 500 : 700, color: '#111827', marginBottom: 3 }}>
-                        {n.title}
-                        {!n.read && (
-                          <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: '#2563EB', marginLeft: 8, verticalAlign: 'middle' }} />
-                        )}
-                      </p>
-                      <p style={{ fontSize: 13, color: '#6B7280', lineHeight: 1.5 }}>{n.message}</p>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                      <span style={{ fontSize: 11, color: '#9CA3AF', whiteSpace: 'nowrap' }}>{formatTime(n.createdAt)}</span>
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-                    {!n.read && (
-                      <button
-                        onClick={() => handleMarkRead(n.id)}
-                        style={{ fontSize: 12, color: '#2563EB', fontWeight: 600, background: '#EFF6FF', border: 'none', borderRadius: 7, padding: '4px 10px', cursor: 'pointer' }}
-                      >
-                        Mark read
-                      </button>
-                    )}
-                    <button
-                      onClick={() => handleDelete(n.id)}
-                      style={{ fontSize: 12, color: '#EF4444', fontWeight: 600, background: '#FEF2F2', border: 'none', borderRadius: 7, padding: '4px 10px', cursor: 'pointer' }}
-                    >
-                      Delete
-                    </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 2 }}>
+                    {!n.read && <span aria-label="Unread" style={{ width: 8, height: 8, borderRadius: '50%', background: '#1D4ED8', flexShrink: 0 }} />}
+                    <p style={{ fontSize: 14, fontWeight: n.read ? 500 : 600, color: '#0F172A' }}>{n.title}</p>
                     {n.type && (
-                      <span style={{ fontSize: 11, color: color, background: color + '12', borderRadius: 7, padding: '4px 10px', fontWeight: 600 }}>
-                        {n.type}
+                      <span style={{ fontSize: 11, fontWeight: 500, color: '#475569', background: '#F1F5F9', borderRadius: 6, padding: '1px 8px' }}>
+                        {fmtEnum(n.type)}
                       </span>
                     )}
                   </div>
+                  <p style={{ fontSize: 13, color: '#475569', lineHeight: 1.55 }}>{n.message}</p>
+                  <p style={{ fontSize: 12, color: '#64748B', marginTop: 6 }}>{formatTime(n.createdAt)}</p>
+                </div>
+                <div style={{ display: 'flex', gap: 2, flexShrink: 0 }}>
+                  {!n.read && <IconBtn icon={Check} label="Mark as read" onClick={() => handleMarkRead(n.id)} />}
+                  <IconBtn icon={Trash2} label="Delete notification" tone="danger" onClick={() => handleDelete(n.id)} />
                 </div>
               </div>
             );
           })}
-        </div>
+        </Card>
       )}
 
       {/* Send Notification Modal */}
@@ -201,22 +162,11 @@ export default function NotificationsPage() {
             placeholder="Notification title"
             required
           />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <label style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>Message *</label>
-            <textarea
-              value={form.message}
-              onChange={e => setForm(f => ({ ...f, message: e.target.value }))}
-              placeholder="Notification message…"
-              rows={3}
-              style={{ padding: '10px 14px', border: '1.5px solid #E5E7EB', borderRadius: 10, fontSize: 14, fontFamily: 'DM Sans,sans-serif', outline: 'none', resize: 'vertical' }}
-              onFocus={e => e.target.style.borderColor = '#2563EB'}
-              onBlur={e => e.target.style.borderColor = '#E5E7EB'}
-            />
-          </div>
+          <Textarea label="Message *" value={form.message} onChange={e => setForm(f => ({ ...f, message: e.target.value }))} placeholder="Notification message…" rows={3} />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Select label="Type" value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value }))}>
               {['INFO', 'SUCCESS', 'WARNING', 'ERROR', 'LEAVE', 'PAYROLL', 'ATTENDANCE', 'PERFORMANCE'].map(t => (
-                <option key={t} value={t}>{t}</option>
+                <option key={t} value={t}>{fmtEnum(t)}</option>
               ))}
             </Select>
             <Select label="Target Role" value={form.targetRole} onChange={e => setForm(f => ({ ...f, targetRole: e.target.value }))}>

@@ -26,6 +26,20 @@ api.interceptors.response.use(
   }
 );
 
+// Extracts the most useful error message from an API error
+export const getErrorMessage = (err, fallback = 'Something went wrong') => {
+  const data = err?.response?.data;
+  if (data?.data && typeof data.data === 'object' && !Array.isArray(data.data)) {
+    const first = Object.values(data.data)[0];
+    if (typeof first === 'string') return first;
+  }
+  return data?.message || fallback;
+};
+
+// Turns empty strings into null so optional fields (dates, times, numbers) parse on the server
+export const cleanPayload = (obj) =>
+  Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, v === '' ? null : v]));
+
 // Auth
 export const authAPI = {
   login: (data) => api.post('/auth/login', data),
@@ -37,6 +51,7 @@ export const employeeAPI = {
   getAll: (params) => api.get('/employees', { params }),
   getById: (id) => api.get(`/employees/${id}`),
   getByUserId: (userId) => api.get(`/employees/user/${userId}`),
+  getOptions: () => api.get('/employees', { params: { page: 0, size: 1000, sortBy: 'id', sortDir: 'asc' } }),
   create: (data) => api.post('/employees', data),
   update: (id, data) => api.put(`/employees/${id}`, data),
   delete: (id) => api.delete(`/employees/${id}`),

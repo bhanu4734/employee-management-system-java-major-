@@ -24,7 +24,7 @@ import ReportsPage from './pages/ReportsPage';
 
 const PrivateRoute = ({ children, roles }) => {
   const { user, loading } = useAuth();
-  if (loading) return <div style={{ display:'flex',alignItems:'center',justifyContent:'center',height:'100vh',fontFamily:'DM Sans,sans-serif',color:'#6B7280' }}>Loading…</div>;
+  if (loading) return <div style={{ display:'flex',alignItems:'center',justifyContent:'center',height:'100vh',fontFamily:'inherit',color:'#6B7280' }}>Loading…</div>;
   if (!user) return <Navigate to="/login" replace />;
   if (roles && !roles.includes(user.role)) return <Navigate to="/dashboard" replace />;
   return children;
@@ -71,7 +71,7 @@ export default function App() {
         <Toaster
           position="top-right"
           toastOptions={{
-            style: { fontFamily: 'DM Sans, sans-serif', fontSize: '14px', borderRadius: '12px', boxShadow: '0 4px 24px rgba(0,0,0,0.10)' },
+            style: { fontFamily:'inherit', fontSize: '14px', borderRadius: '12px', boxShadow: '0 4px 24px rgba(0,0,0,0.10)' },
             success: { iconTheme: { primary: '#10B981', secondary: '#fff' } },
             error: { iconTheme: { primary: '#EF4444', secondary: '#fff' } },
           }}

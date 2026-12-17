@@ -3,6 +3,7 @@ package com.ems.service;
 import com.ems.dto.request.AttendanceRequest;
 import com.ems.entity.Attendance;
 import com.ems.entity.Employee;
+import com.ems.exception.BadRequestException;
 import com.ems.exception.DuplicateResourceException;
 import com.ems.exception.ResourceNotFoundException;
 import com.ems.repository.AttendanceRepository;
@@ -34,17 +35,12 @@ public class AttendanceService {
         Employee employee = employeeRepository.findById(request.getEmployeeId())
                 .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", request.getEmployeeId()));
 
-        Double workingHours = null;
-        if (request.getCheckIn() != null && request.getCheckOut() != null) {
-            workingHours = (double) Duration.between(request.getCheckIn(), request.getCheckOut()).toMinutes() / 60;
-        }
-
         Attendance attendance = Attendance.builder()
                 .employee(employee)
                 .attendanceDate(request.getAttendanceDate())
                 .checkIn(request.getCheckIn())
                 .checkOut(request.getCheckOut())
-                .workingHours(workingHours)
+                .workingHours(calculateWorkingHours(request))
                 .status(request.getStatus())
                 .build();
 
@@ -68,16 +64,38 @@ public class AttendanceService {
         Attendance attendance = attendanceRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Attendance", "id", id));
 
+        Long employeeId = request.getEmployeeId();
+        boolean keyChanged = !attendance.getEmployee().getId().equals(employeeId)
+                || !attendance.getAttendanceDate().equals(request.getAttendanceDate());
+        if (keyChanged) {
+            attendanceRepository.findByEmployeeIdAndAttendanceDate(employeeId, request.getAttendanceDate())
+                    .ifPresent(other -> {
+                        throw new DuplicateResourceException("Attendance already marked for this date");
+                    });
+            if (!attendance.getEmployee().getId().equals(employeeId)) {
+                attendance.setEmployee(employeeRepository.findById(employeeId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", employeeId)));
+            }
+            attendance.setAttendanceDate(request.getAttendanceDate());
+        }
+
         attendance.setCheckIn(request.getCheckIn());
         attendance.setCheckOut(request.getCheckOut());
         attendance.setStatus(request.getStatus());
-
-        if (request.getCheckIn() != null && request.getCheckOut() != null) {
-            double hours = (double) Duration.between(request.getCheckIn(), request.getCheckOut()).toMinutes() / 60;
-            attendance.setWorkingHours(hours);
-        }
+        attendance.setWorkingHours(calculateWorkingHours(request));
 
         return attendanceRepository.save(attendance);
+    }
+
+    private Double calculateWorkingHours(AttendanceRequest request) {
+        if (request.getCheckIn() == null || request.getCheckOut() == null) {
+            return null;
+        }
+        if (request.getCheckOut().isBefore(request.getCheckIn())) {
+            throw new BadRequestException("Check-out time cannot be before check-in time");
+        }
+        long minutes = Duration.between(request.getCheckIn(), request.getCheckOut()).toMinutes();
+        return Math.round(minutes / 60.0 * 100) / 100.0;
     }
 
     @Transactional

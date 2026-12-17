@@ -1,21 +1,27 @@
 import React, { useEffect, useState } from 'react';
-import { attendanceAPI, employeeAPI } from '../services/api';
+import { attendanceAPI, employeeAPI, getErrorMessage, cleanPayload } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { PageHeader, Btn, Badge, Table, Pagination, Modal, Input, Select, Card } from '../components/common';
-import { Plus, CalendarCheck } from 'lucide-react';
+import { PageHeader, Btn, Badge, Table, Pagination, Modal, Input, Select, Card, EmployeeSelect, ConfirmDialog, IconBtn, fmtDate, StatCard } from '../components/common';
+import { Plus, Edit2, Trash2, UserCheck, UserX, Clock, CalendarCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 
-const EMPTY = { employeeId:'', attendanceDate: new Date().toISOString().split('T')[0], checkIn:'09:00', checkOut:'18:00', status:'PRESENT' };
+const today = () => new Date().toISOString().split('T')[0];
+const emptyForm = () => ({ employeeId:'', attendanceDate: today(), checkIn:'09:00', checkOut:'18:00', status:'PRESENT' });
+// Backend returns LocalTime as "HH:mm:ss"; <input type="time"> wants "HH:mm"
+const toTimeInput = (v) => (v ? String(v).slice(0, 5) : '');
 
 export default function AttendancePage() {
-  const { user, isHR } = useAuth();
+  const { user, isHR, isAdmin } = useAuth();
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [modal, setModal] = useState(false);
-  const [form, setForm] = useState(EMPTY);
+  const [editData, setEditData] = useState(null);
+  const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
+  const [deleteId, setDeleteId] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [empId, setEmpId] = useState(null);
 
   useEffect(() => {
@@ -27,57 +33,93 @@ export default function AttendancePage() {
     } else {
       loadAll(0);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const applyPage = (res, p) => {
+    setRecords(res.data.data?.content || []);
+    setTotalPages(res.data.data?.totalPages || 0);
+    setPage(p);
+  };
 
   const loadAll = async (p) => {
     setLoading(true);
-    try {
-      const res = await attendanceAPI.getAll({ page: p, size: 15 });
-      setRecords(res.data.data?.content || []);
-      setTotalPages(res.data.data?.totalPages || 0);
-    } catch { toast.error('Failed to load attendance'); }
+    try { applyPage(await attendanceAPI.getAll({ page: p, size: 15 }), p); }
+    catch (err) { toast.error(getErrorMessage(err, 'Failed to load attendance')); }
     finally { setLoading(false); }
   };
 
   const loadEmployeeAtt = async (id, p) => {
     setLoading(true);
-    try {
-      const res = await attendanceAPI.getByEmployee(id, { page: p, size: 15 });
-      setRecords(res.data.data?.content || []);
-      setTotalPages(res.data.data?.totalPages || 0);
-    } catch { toast.error('Failed to load attendance'); }
+    try { applyPage(await attendanceAPI.getByEmployee(id, { page: p, size: 15 }), p); }
+    catch (err) { toast.error(getErrorMessage(err, 'Failed to load attendance')); }
     finally { setLoading(false); }
+  };
+
+  const reload = (p = page) => (isHR() ? loadAll(p) : loadEmployeeAtt(empId, p));
+
+  const openAdd = () => { setEditData(null); setForm(emptyForm()); setModal(true); };
+  const openEdit = (r) => {
+    setEditData(r);
+    setForm({
+      employeeId: r.employee?.id ?? '',
+      attendanceDate: r.attendanceDate,
+      checkIn: toTimeInput(r.checkIn),
+      checkOut: toTimeInput(r.checkOut),
+      status: r.status,
+    });
+    setModal(true);
   };
 
   const handleSave = async (e) => {
     e.preventDefault();
+    if (!form.employeeId || !form.attendanceDate) return toast.error('Employee and date are required');
+    if (form.checkIn && form.checkOut && form.checkOut < form.checkIn) return toast.error('Check-out cannot be before check-in');
     setSaving(true);
     try {
-      await attendanceAPI.mark({ ...form, employeeId: Number(form.employeeId) });
-      toast.success('Attendance marked');
+      const payload = cleanPayload({ ...form, employeeId: Number(form.employeeId) });
+      if (editData) { await attendanceAPI.update(editData.id, payload); toast.success('Attendance updated'); }
+      else { await attendanceAPI.mark(payload); toast.success('Attendance marked'); }
       setModal(false);
-      isHR() ? loadAll(page) : loadEmployeeAtt(empId, page);
-    } catch (err) { toast.error(err.response?.data?.message || 'Failed to mark attendance'); }
+      reload(editData ? page : 0);
+    } catch (err) { toast.error(getErrorMessage(err, 'Failed to save attendance')); }
     finally { setSaving(false); }
+  };
+
+  const handleDelete = async () => {
+    setDeleting(true);
+    try {
+      await attendanceAPI.delete(deleteId);
+      toast.success('Attendance record deleted');
+      setDeleteId(null);
+      reload(records.length === 1 && page > 0 ? page - 1 : page);
+    } catch (err) { toast.error(getErrorMessage(err, 'Delete failed')); }
+    finally { setDeleting(false); }
   };
 
   const set = k => e => setForm(f => ({ ...f, [k]: e.target.value }));
 
   const columns = [
-    { header: 'Employee', key: 'employee', render: (v) => (
+    ...(isHR() ? [{ header: 'Employee', key: 'employee', render: (v) => (
       <div>
         <span style={{ fontWeight:600,fontSize:13,display:'block' }}>{v?.user?.firstName || '—'} {v?.user?.lastName || ''}</span>
-        <span style={{ fontSize:11,color:'#9CA3AF' }}>{v?.employeeId || v?.user?.email || '—'}</span>
+        <span style={{ fontSize:11,color:'#64748B' }}>{v?.employeeId || v?.user?.email || '—'}</span>
       </div>
-    )},
-    { header: 'Date', key: 'attendanceDate', render: v => <span style={{ fontSize:13,color:'#6B7280' }}>{v}</span> },
-    { header: 'Check In', key: 'checkIn', render: v => <span style={{ fontSize:13,color:'#374151' }}>{v || '—'}</span> },
-    { header: 'Check Out', key: 'checkOut', render: v => <span style={{ fontSize:13,color:'#374151' }}>{v || '—'}</span> },
-    { header: 'Hours', key: 'workingHours', render: v => <span style={{ fontSize:13,fontWeight:600,color:'#111827' }}>{v ? `${v.toFixed(1)}h` : '—'}</span> },
+    )}] : []),
+    { header: 'Date', key: 'attendanceDate', render: v => <span style={{ fontSize:13,color:'#334155',whiteSpace:'nowrap' }}>{fmtDate(v)}</span> },
+    { header: 'Check In', key: 'checkIn', render: v => <span style={{ fontSize:13,color:'#334155' }}>{toTimeInput(v) || '—'}</span> },
+    { header: 'Check Out', key: 'checkOut', render: v => <span style={{ fontSize:13,color:'#334155' }}>{toTimeInput(v) || '—'}</span> },
+    { header: 'Hours', key: 'workingHours', render: v => <span style={{ fontSize:13,fontWeight:600,color:'#0F172A' }}>{v != null ? `${Number(v).toFixed(1)}h` : '—'}</span> },
     { header: 'Status', key: 'status', render: v => <Badge status={v} /> },
+    ...(isHR() ? [{ header: '', key: 'id', render: (_, r) => (
+      <div style={{ display:'flex',gap:2,justifyContent:'flex-end' }}>
+        <IconBtn icon={Edit2} label="Edit record" onClick={() => openEdit(r)} />
+        {isAdmin() && <IconBtn icon={Trash2} label="Delete record" tone="danger" onClick={() => setDeleteId(r.id)} />}
+      </div>
+    )}] : []),
   ];
 
-  // Summary stats for non-HR
+  // Summary stats for the current page
   const present = (records || []).filter(r => r.status === 'PRESENT').length;
   const absent = (records || []).filter(r => r.status === 'ABSENT').length;
   const late = (records || []).filter(r => r.status === 'LATE').length;
@@ -85,33 +127,24 @@ export default function AttendancePage() {
   return (
     <div>
       <PageHeader title="Attendance" subtitle="Track daily attendance records"
-        actions={isHR() && <Btn icon={Plus} onClick={() => { setForm(EMPTY); setModal(true); }}>Mark Attendance</Btn>} />
+        actions={isHR() && <Btn icon={Plus} onClick={openAdd}>Mark Attendance</Btn>} />
 
       {/* Summary cards */}
-      <div style={{ display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))',gap:14,marginBottom:20 }}>
-        {[
-          { label:'Present', value:present, color:'#10B981' },
-          { label:'Absent', value:absent, color:'#EF4444' },
-          { label:'Late', value:late, color:'#F59E0B' },
-          { label:'Total Records', value:(records || []).length, color:'#2563EB' },
-        ].map(({ label, value, color }) => (
-          <Card key={label}>
-            <div style={{ fontSize:12,fontWeight:600,color:'#9CA3AF',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:6 }}>{label}</div>
-            <div style={{ fontSize:26,fontWeight:800,color,fontFamily:'Syne,sans-serif' }}>{value}</div>
-          </Card>
-        ))}
+      <div style={{ display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(220px,1fr))',gap:16,marginBottom:20 }}>
+        <StatCard title="Present" value={present} icon={UserCheck} color="#0E9F6E" />
+        <StatCard title="Absent" value={absent} icon={UserX} color="#DC2626" />
+        <StatCard title="Late" value={late} icon={Clock} color="#D97706" />
+        <StatCard title="Records shown" value={(records || []).length} icon={CalendarCheck} color="#1D4ED8" />
       </div>
 
       <Card padding="0">
-        <Table columns={isHR() ? columns : columns.slice(1)} data={records || []} loading={loading} emptyMsg="No attendance records" />
-        <div style={{ padding:'12px 16px' }}>
-          <Pagination page={page} totalPages={totalPages} onChange={p => { setPage(p); isHR() ? loadAll(p) : loadEmployeeAtt(empId, p); }} />
-        </div>
+        <Table columns={columns} data={records || []} loading={loading} emptyMsg="No attendance records" />
+        <Pagination page={page} totalPages={totalPages} onChange={p => reload(p)} />
       </Card>
 
-      <Modal open={modal} onClose={() => setModal(false)} title="Mark Attendance" width={480}>
+      <Modal open={modal} onClose={() => setModal(false)} title={editData ? 'Edit Attendance' : 'Mark Attendance'} width={480}>
         <form onSubmit={handleSave} style={{ display:'flex',flexDirection:'column',gap:14 }}>
-          <Input label="Employee ID *" type="number" value={form.employeeId} onChange={set('employeeId')} placeholder="Employee ID" required />
+          <EmployeeSelect value={form.employeeId} onChange={set('employeeId')} />
           <Input label="Date *" type="date" value={form.attendanceDate} onChange={set('attendanceDate')} required />
           <div style={{ display:'grid',gridTemplateColumns:'1fr 1fr',gap:14 }}>
             <Input label="Check In" type="time" value={form.checkIn} onChange={set('checkIn')} />
@@ -122,10 +155,13 @@ export default function AttendancePage() {
           </Select>
           <div style={{ display:'flex',justifyContent:'flex-end',gap:10,marginTop:4 }}>
             <Btn variant="secondary" onClick={() => setModal(false)}>Cancel</Btn>
-            <Btn type="submit" disabled={saving}>{saving ? 'Saving…' : 'Mark Attendance'}</Btn>
+            <Btn type="submit" disabled={saving}>{saving ? 'Saving…' : editData ? 'Update' : 'Mark Attendance'}</Btn>
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog open={!!deleteId} onClose={() => setDeleteId(null)} onConfirm={handleDelete} busy={deleting}
+        message="Delete this attendance record? This cannot be undone." />
     </div>
   );
 }

@@ -11,6 +11,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
@@ -23,8 +24,10 @@ public class NotificationController {
     private final NotificationService notificationService;
 
     @PostMapping
-    public ResponseEntity<ApiResponse<Notification>> createNotification(@Valid @RequestBody NotificationRequest request) {
-        return ResponseEntity.ok(ApiResponse.success(notificationService.createNotification(request), "Notification created successfully"));
+    @PreAuthorize("hasAnyRole('ADMIN', 'HR_MANAGER')")
+    public ResponseEntity<ApiResponse<Integer>> createNotification(@Valid @RequestBody NotificationRequest request) {
+        int sent = notificationService.createNotification(request);
+        return ResponseEntity.ok(ApiResponse.success(sent, "Notification sent to " + sent + " user(s)"));
     }
 
     @GetMapping("/user/{userId}")

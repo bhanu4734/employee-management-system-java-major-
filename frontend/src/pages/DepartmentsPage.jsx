@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { departmentAPI } from '../services/api';
-import { PageHeader, Btn, Card, Modal, Input, Table } from '../components/common';
+import { departmentAPI, getErrorMessage } from '../services/api';
+import { PageHeader, Btn, Card, Modal, Input, Table, ConfirmDialog, Textarea, IconBtn, fmtDate } from '../components/common';
 import { Plus, Edit2, Trash2, Building2 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { useAuth } from '../context/AuthContext';
 
 export default function DepartmentsPage() {
+  const { isAdmin } = useAuth();
   const [departments, setDepartments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modal, setModal] = useState(false);
@@ -12,11 +14,12 @@ export default function DepartmentsPage() {
   const [form, setForm] = useState({ departmentName:'', description:'' });
   const [saving, setSaving] = useState(false);
   const [deleteId, setDeleteId] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const load = async () => {
     setLoading(true);
     try { const res = await departmentAPI.getAll(); setDepartments(res.data?.data || []); }
-    catch { toast.error('Failed to load departments'); }
+    catch (err) { toast.error(getErrorMessage(err, 'Failed to load departments')); }
     finally { setLoading(false); }
   };
 
@@ -27,36 +30,39 @@ export default function DepartmentsPage() {
 
   const handleSave = async (e) => {
     e.preventDefault();
-    if (!form.departmentName) return toast.error('Department name is required');
+    const payload = { departmentName: form.departmentName.trim(), description: form.description.trim() || null };
+    if (!payload.departmentName) return toast.error('Department name is required');
     setSaving(true);
     try {
-      if (editData) { await departmentAPI.update(editData.id, form); toast.success('Department updated'); }
-      else { await departmentAPI.create(form); toast.success('Department created'); }
+      if (editData) { await departmentAPI.update(editData.id, payload); toast.success('Department updated'); }
+      else { await departmentAPI.create(payload); toast.success('Department created'); }
       setModal(false); load();
-    } catch (err) { toast.error(err.response?.data?.message || 'Save failed'); }
+    } catch (err) { toast.error(getErrorMessage(err, 'Save failed')); }
     finally { setSaving(false); }
   };
 
   const handleDelete = async () => {
+    setDeleting(true);
     try { await departmentAPI.delete(deleteId); toast.success('Department deleted'); setDeleteId(null); load(); }
-    catch { toast.error('Delete failed. Ensure no employees are in this department.'); }
+    catch (err) { toast.error(getErrorMessage(err, 'Delete failed')); }
+    finally { setDeleting(false); }
   };
 
   const columns = [
     { header: 'Department', key: 'departmentName', render: (v, r) => (
       <div style={{ display:'flex',alignItems:'center',gap:10 }}>
-        <div style={{ width:36,height:36,borderRadius:10,background:'#EFF6FF',display:'flex',alignItems:'center',justifyContent:'center' }}>
-          <Building2 size={16} color="#2563EB" />
+        <div style={{ width:34,height:34,borderRadius:8,background:'#EFF6FF',display:'flex',alignItems:'center',justifyContent:'center' }}>
+          <Building2 size={16} color="#1D4ED8" />
         </div>
-        <span style={{ fontWeight:600,color:'#111827',fontSize:14 }}>{v}</span>
+        <span style={{ fontWeight:600,color:'#0F172A',fontSize:14 }}>{v}</span>
       </div>
     )},
-    { header: 'Description', key: 'description', render: v => <span style={{ color:'#6B7280',fontSize:13 }}>{v || '—'}</span> },
-    { header: 'Created', key: 'createdAt', render: v => <span style={{ color:'#9CA3AF',fontSize:13 }}>{v ? new Date(v).toLocaleDateString() : '—'}</span> },
+    { header: 'Description', key: 'description', render: v => <span style={{ color:'#64748B',fontSize:13 }}>{v || '—'}</span> },
+    { header: 'Created', key: 'createdAt', render: v => <span style={{ color:'#64748B',fontSize:13 }}>{fmtDate(v)}</span> },
     { header: '', key: 'id', render: (_, r) => (
-      <div style={{ display:'flex',gap:6 }}>
-        <Btn size="sm" variant="secondary" icon={Edit2} onClick={() => openEdit(r)}>Edit</Btn>
-        <Btn size="sm" variant="danger" icon={Trash2} onClick={() => setDeleteId(r.id)}>Delete</Btn>
+      <div style={{ display:'flex',gap:2,justifyContent:'flex-end' }}>
+        <IconBtn icon={Edit2} label="Edit department" onClick={() => openEdit(r)} />
+        {isAdmin() && <IconBtn icon={Trash2} label="Delete department" tone="danger" onClick={() => setDeleteId(r.id)} />}
       </div>
     )},
   ];
@@ -66,27 +72,8 @@ export default function DepartmentsPage() {
       <PageHeader title="Departments" subtitle={`${(departments || []).length} departments`}
         actions={<Btn icon={Plus} onClick={openAdd}>Add Department</Btn>} />
 
-      {/* Cards grid */}
-      <div style={{ display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(220px,1fr))',gap:14,marginBottom:24 }}>
-        {(departments || []).map(d => (
-          <Card key={d.id} style={{ cursor:'default' }}>
-            <div style={{ display:'flex',alignItems:'flex-start',justifyContent:'space-between',marginBottom:12 }}>
-              <div style={{ width:40,height:40,borderRadius:12,background:'linear-gradient(135deg,#2563EB,#14B8A6)',display:'flex',alignItems:'center',justifyContent:'center' }}>
-                <Building2 size={18} color="#fff" />
-              </div>
-              <Btn size="sm" variant="ghost" icon={Edit2} onClick={() => openEdit(d)} />
-            </div>
-            <h3 style={{ fontFamily:'Syne,sans-serif',fontWeight:700,fontSize:15,color:'#111827',marginBottom:4 }}>{d.departmentName}</h3>
-            <p style={{ fontSize:12,color:'#9CA3AF',lineHeight:1.5 }}>{d.description || 'No description'}</p>
-          </Card>
-        ))}
-      </div>
-
       {/* Table */}
       <Card padding="0">
-        <div style={{ padding:'16px 20px',borderBottom:'1px solid #F3F4F6' }}>
-          <h3 style={{ fontFamily:'Syne,sans-serif',fontWeight:700,fontSize:15,color:'#111827' }}>All Departments</h3>
-        </div>
         <Table columns={columns} data={departments || []} loading={loading} emptyMsg="No departments found" />
       </Card>
 
@@ -94,13 +81,7 @@ export default function DepartmentsPage() {
       <Modal open={modal} onClose={() => setModal(false)} title={editData ? 'Edit Department' : 'Add Department'} width={460}>
         <form onSubmit={handleSave} style={{ display:'flex',flexDirection:'column',gap:16 }}>
           <Input label="Department Name *" value={form.departmentName} onChange={e => setForm(f=>({...f,departmentName:e.target.value}))} placeholder="Engineering" required />
-          <div style={{ display:'flex',flexDirection:'column',gap:6 }}>
-            <label style={{ fontSize:13,fontWeight:600,color:'#374151' }}>Description</label>
-            <textarea value={form.description} onChange={e => setForm(f=>({...f,description:e.target.value}))} placeholder="Brief description of this department" rows={3}
-              style={{ padding:'10px 14px',border:'1.5px solid #E5E7EB',borderRadius:10,fontSize:14,fontFamily:'DM Sans,sans-serif',color:'#111827',outline:'none',resize:'vertical' }}
-              onFocus={e=>e.target.style.borderColor='#2563EB'} onBlur={e=>e.target.style.borderColor='#E5E7EB'}
-            />
-          </div>
+          <Textarea label="Description" value={form.description} onChange={e => setForm(f=>({...f,description:e.target.value}))} placeholder="Brief description of this department" rows={3} />
           <div style={{ display:'flex',justifyContent:'flex-end',gap:10,marginTop:4 }}>
             <Btn variant="secondary" onClick={() => setModal(false)}>Cancel</Btn>
             <Btn type="submit" disabled={saving}>{saving ? 'Saving…' : editData ? 'Update' : 'Create'}</Btn>
@@ -109,13 +90,8 @@ export default function DepartmentsPage() {
       </Modal>
 
       {/* Delete confirm */}
-      <Modal open={!!deleteId} onClose={() => setDeleteId(null)} title="Confirm Delete" width={400}>
-        <p style={{ fontSize:14,color:'#374151',marginBottom:20 }}>Delete this department? Employees in it will need reassignment.</p>
-        <div style={{ display:'flex',justifyContent:'flex-end',gap:10 }}>
-          <Btn variant="secondary" onClick={() => setDeleteId(null)}>Cancel</Btn>
-          <Btn variant="danger" onClick={handleDelete}>Delete</Btn>
-        </div>
-      </Modal>
+      <ConfirmDialog open={!!deleteId} onClose={() => setDeleteId(null)} onConfirm={handleDelete} busy={deleting}
+        message="Delete this department? Employees in it will be left without a department and need reassignment." />
     </div>
   );
 }

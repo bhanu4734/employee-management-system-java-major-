@@ -3,6 +3,7 @@ package com.ems.service;
 import com.ems.dto.request.PayrollRequest;
 import com.ems.entity.Employee;
 import com.ems.entity.Payroll;
+import com.ems.exception.BadRequestException;
 import com.ems.exception.DuplicateResourceException;
 import com.ems.exception.ResourceNotFoundException;
 import com.ems.repository.EmployeeRepository;
@@ -35,7 +36,7 @@ public class PayrollService {
 
         BigDecimal allowances = request.getAllowances() != null ? request.getAllowances() : BigDecimal.ZERO;
         BigDecimal deductions = request.getDeductions() != null ? request.getDeductions() : BigDecimal.ZERO;
-        BigDecimal netSalary = request.getBasicSalary().add(allowances).subtract(deductions);
+        BigDecimal netSalary = calculateNet(request.getBasicSalary(), allowances, deductions);
 
         Payroll payroll = Payroll.builder()
                 .employee(employee)
@@ -46,7 +47,7 @@ public class PayrollService {
                 .paymentDate(request.getPaymentDate())
                 .payMonth(request.getPayMonth())
                 .payYear(request.getPayYear())
-                .status(Payroll.PayrollStatus.PROCESSED)
+                .status(request.getStatus() != null ? request.getStatus() : Payroll.PayrollStatus.PROCESSED)
                 .build();
 
         return payrollRepository.save(payroll);
@@ -69,17 +70,39 @@ public class PayrollService {
     public Payroll updatePayroll(Long id, PayrollRequest request) {
         Payroll payroll = getPayrollById(id);
 
+        Long employeeId = request.getEmployeeId();
+        payrollRepository.findByEmployeeIdAndPayMonthAndPayYear(employeeId, request.getPayMonth(), request.getPayYear())
+                .filter(other -> !other.getId().equals(id))
+                .ifPresent(other -> {
+                    throw new DuplicateResourceException("Payroll already exists for this month and year");
+                });
+        if (!payroll.getEmployee().getId().equals(employeeId)) {
+            payroll.setEmployee(employeeRepository.findById(employeeId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", employeeId)));
+        }
+
         BigDecimal allowances = request.getAllowances() != null ? request.getAllowances() : BigDecimal.ZERO;
         BigDecimal deductions = request.getDeductions() != null ? request.getDeductions() : BigDecimal.ZERO;
-        BigDecimal netSalary = request.getBasicSalary().add(allowances).subtract(deductions);
+        BigDecimal netSalary = calculateNet(request.getBasicSalary(), allowances, deductions);
 
         payroll.setBasicSalary(request.getBasicSalary());
         payroll.setAllowances(allowances);
         payroll.setDeductions(deductions);
         payroll.setNetSalary(netSalary);
         payroll.setPaymentDate(request.getPaymentDate());
+        payroll.setPayMonth(request.getPayMonth());
+        payroll.setPayYear(request.getPayYear());
+        if (request.getStatus() != null) payroll.setStatus(request.getStatus());
 
         return payrollRepository.save(payroll);
+    }
+
+    private BigDecimal calculateNet(BigDecimal basic, BigDecimal allowances, BigDecimal deductions) {
+        BigDecimal net = basic.add(allowances).subtract(deductions);
+        if (net.signum() < 0) {
+            throw new BadRequestException("Deductions cannot exceed basic salary plus allowances");
+        }
+        return net;
     }
 
     @Transactional

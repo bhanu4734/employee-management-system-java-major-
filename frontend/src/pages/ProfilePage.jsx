@@ -5,13 +5,13 @@ import { Card, Badge } from '../components/common';
 import { User, Mail, Phone, Building2, Calendar, CreditCard, MapPin, Star } from 'lucide-react';
 
 const InfoRow = ({ icon: Icon, label, value }) => (
-  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '14px 0', borderBottom: '1px solid #F9FAFB' }}>
-    <div style={{ width: 36, height: 36, borderRadius: 10, background: '#F3F4F6', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-      <Icon size={15} color="#6B7280" />
+  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '14px 0', borderBottom: '1px solid #F8FAFC' }}>
+    <div style={{ width: 36, height: 36, borderRadius: 10, background: '#F1F5F9', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+      <Icon size={15} color="#64748B" />
     </div>
     <div>
-      <p style={{ fontSize: 11, color: '#9CA3AF', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 2 }}>{label}</p>
-      <p style={{ fontSize: 14, color: '#111827', fontWeight: 500 }}>{value || '—'}</p>
+      <p style={{ fontSize: 11, color: '#64748B', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 2 }}>{label}</p>
+      <p style={{ fontSize: 14, color: '#0F172A', fontWeight: 500 }}>{value || '—'}</p>
     </div>
   </div>
 );
@@ -38,8 +38,8 @@ export default function ProfilePage() {
   return (
     <div>
       <div style={{ marginBottom: 24 }}>
-        <h2 style={{ fontFamily: 'Syne,sans-serif', fontWeight: 800, fontSize: 22, color: '#111827' }}>My Profile</h2>
-        <p style={{ color: '#6B7280', fontSize: 14, marginTop: 4 }}>Your personal and employment information</p>
+        <h2 style={{ fontFamily:'inherit', fontWeight:700, fontSize: 22, color: '#0F172A' }}>My Profile</h2>
+        <p style={{ color: '#64748B', fontSize: 14, marginTop: 4 }}>Your personal and employment information</p>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '300px 1fr', gap: 20, alignItems: 'start' }}>
@@ -50,18 +50,18 @@ export default function ProfilePage() {
             {/* Avatar */}
             <div style={{
               width: 88, height: 88, borderRadius: '50%',
-              background: 'linear-gradient(135deg,#2563EB,#14B8A6)',
+              background: '#1E3A8A',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               margin: '0 auto 16px',
-              color: '#fff', fontWeight: 800, fontSize: 28, fontFamily: 'Syne,sans-serif'
+              color: '#fff', fontWeight:700, fontSize: 28, fontFamily:'inherit'
             }}>
               {initials}
             </div>
 
-            <h3 style={{ fontFamily: 'Syne,sans-serif', fontWeight: 700, fontSize: 18, color: '#111827', marginBottom: 4 }}>
+            <h3 style={{ fontFamily:'inherit', fontWeight: 700, fontSize: 18, color: '#0F172A', marginBottom: 4 }}>
               {user?.firstName} {user?.lastName}
             </h3>
-            <p style={{ fontSize: 13, color: '#6B7280', marginBottom: 12 }}>{user?.email}</p>
+            <p style={{ fontSize: 13, color: '#64748B', marginBottom: 12 }}>{user?.email}</p>
 
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
               <span style={{
@@ -75,8 +75,8 @@ export default function ProfilePage() {
             </div>
 
             {employee && (
-              <div style={{ fontSize: 12, color: '#9CA3AF' }}>
-                Employee ID: <strong style={{ color: '#374151' }}>{employee.employeeId}</strong>
+              <div style={{ fontSize: 12, color: '#64748B' }}>
+                Employee ID: <strong style={{ color: '#334155' }}>{employee.employeeId}</strong>
               </div>
             )}
           </Card>
@@ -84,16 +84,16 @@ export default function ProfilePage() {
           {/* Quick stats */}
           {employee && (
             <Card>
-              <h4 style={{ fontFamily: 'Syne,sans-serif', fontWeight: 700, fontSize: 14, color: '#111827', marginBottom: 14 }}>Quick Stats</h4>
+              <h4 style={{ fontFamily:'inherit', fontWeight: 700, fontSize: 14, color: '#0F172A', marginBottom: 14 }}>Quick Stats</h4>
               {[
-                { label: 'Department', value: employee.departmentName, color: '#2563EB' },
+                { label: 'Department', value: employee.departmentName, color: '#1D4ED8' },
                 { label: 'Designation', value: employee.designation, color: '#7C3AED' },
                 { label: 'Status', value: employee.status, color: '#10B981' },
               ].map(({ label, value, color }) => (
-                <div key={label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid #F9FAFB' }}>
-                  <span style={{ fontSize: 12, color: '#9CA3AF', fontWeight: 500 }}>{label}</span>
+                <div key={label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid #F8FAFC' }}>
+                  <span style={{ fontSize: 12, color: '#64748B', fontWeight: 500 }}>{label}</span>
                   {label === 'Status' ? <Badge status={value} /> : (
-                    <span style={{ fontSize: 13, color: '#374151', fontWeight: 600 }}>{value || '—'}</span>
+                    <span style={{ fontSize: 13, color: '#334155', fontWeight: 600 }}>{value || '—'}</span>
                   )}
                 </div>
               ))}
@@ -105,8 +105,8 @@ export default function ProfilePage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {/* Personal info */}
           <Card>
-            <h4 style={{ fontFamily: 'Syne,sans-serif', fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 4 }}>Personal Information</h4>
-            <p style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 4 }}>Your account and contact details</p>
+            <h4 style={{ fontFamily:'inherit', fontWeight: 700, fontSize: 15, color: '#0F172A', marginBottom: 4 }}>Personal Information</h4>
+            <p style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Your account and contact details</p>
             <InfoRow icon={User} label="Full Name" value={`${user?.firstName} ${user?.lastName}`} />
             <InfoRow icon={Mail} label="Email Address" value={user?.email} />
             <InfoRow icon={Phone} label="Phone" value={user?.phone} />
@@ -117,8 +117,8 @@ export default function ProfilePage() {
           {/* Employment info */}
           {employee && (
             <Card>
-              <h4 style={{ fontFamily: 'Syne,sans-serif', fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 4 }}>Employment Details</h4>
-              <p style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 4 }}>Your role and organization info</p>
+              <h4 style={{ fontFamily:'inherit', fontWeight: 700, fontSize: 15, color: '#0F172A', marginBottom: 4 }}>Employment Details</h4>
+              <p style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>Your role and organization info</p>
               <InfoRow icon={Building2} label="Department" value={employee.departmentName} />
               <InfoRow icon={User} label="Designation" value={employee.designation} />
               <InfoRow icon={Calendar} label="Joining Date" value={employee.joiningDate} />
@@ -131,8 +131,8 @@ export default function ProfilePage() {
 
           {/* Account info */}
           <Card>
-            <h4 style={{ fontFamily: 'Syne,sans-serif', fontWeight: 700, fontSize: 15, color: '#111827', marginBottom: 4 }}>Account Information</h4>
-            <p style={{ fontSize: 12, color: '#9CA3AF', marginBottom: 4 }}>System access and role details</p>
+            <h4 style={{ fontFamily:'inherit', fontWeight: 700, fontSize: 15, color: '#0F172A', marginBottom: 4 }}>Account Information</h4>
+            <p style={{ fontSize: 12, color: '#64748B', marginBottom: 4 }}>System access and role details</p>
             <InfoRow icon={Star} label="System Role" value={roleLabel} />
             <InfoRow icon={User} label="User ID" value={`#${user?.userId}`} />
           </Card>

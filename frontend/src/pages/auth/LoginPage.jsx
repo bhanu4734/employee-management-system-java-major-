@@ -1,150 +1,140 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { authAPI } from '../../services/api';
+import { authAPI, getErrorMessage } from '../../services/api';
 import toast from 'react-hot-toast';
-import { Eye, EyeOff, Mail, Lock, Users, TrendingUp, Calendar, DollarSign } from 'lucide-react';
+import { Eye, EyeOff, Mail, Lock, Users, ShieldCheck, UserCog, User, CalendarCheck, CreditCard, BarChart3, Check } from 'lucide-react';
+import AuthShell from './AuthShell';
 
-const FloatCard = ({ icon: Icon, label, value, color, style: sx }) => (
-  <div style={{
-    background: 'rgba(255,255,255,0.92)', backdropFilter: 'blur(16px)',
-    borderRadius: 16, padding: '14px 18px', display: 'flex', alignItems: 'center', gap: 12,
-    boxShadow: '0 8px 32px rgba(37,99,235,0.12)', border: '1px solid rgba(255,255,255,0.6)',
-    minWidth: 160, ...sx
-  }}>
-    <div style={{ width: 36, height: 36, borderRadius: 10, background: color + '18', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <Icon size={16} color={color} />
-    </div>
-    <div>
-      <div style={{ fontSize: 11, color: '#6B7280', fontWeight: 500 }}>{label}</div>
-      <div style={{ fontSize: 14, fontWeight: 700, color: '#111827', fontFamily: 'Syne,sans-serif' }}>{value}</div>
-    </div>
-  </div>
-);
+const DEMO_PASSWORD = 'password';
+const DEMO_ACCOUNTS = [
+  { role: 'Admin', email: 'admin@ems.com', icon: ShieldCheck, desc: 'Full access' },
+  { role: 'HR Manager', email: 'priya.hr@ems.com', icon: UserCog, desc: 'HR operations' },
+  { role: 'Employee', email: 'arjun.k@ems.com', icon: User, desc: 'Self-service' },
+];
 
 export default function LoginPage() {
-  const [email, setEmail] = useState('admin@ems.com');
-  const [password, setPassword] = useState('password');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [selectedDemo, setSelectedDemo] = useState(null);
+  const submitRef = useRef(null);
   const { login } = useAuth();
   const navigate = useNavigate();
 
+  const fillDemo = (acc) => {
+    setEmail(acc.email);
+    setPassword(DEMO_PASSWORD);
+    setSelectedDemo(acc.email);
+    submitRef.current?.focus();
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!email || !password) return toast.error('Please fill all fields');
+    if (!email || !password) return toast.error('Enter your email and password');
     setLoading(true);
     try {
-      const res = await authAPI.login({ email, password });
+      const res = await authAPI.login({ email: email.trim(), password });
       login(res.data.data);
-      toast.success(`Welcome back, ${res.data.data.firstName}!`);
+      toast.success(`Welcome back, ${res.data.data.firstName}`);
       navigate('/dashboard');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Invalid credentials');
+      toast.error(getErrorMessage(err, 'Invalid email or password'));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', background: '#F8FAFC', fontFamily: 'DM Sans,sans-serif' }}>
+    <AuthShell
+      headline="Run your workforce operations from one place"
+      points={[
+        { icon: Users, text: 'Employee records, departments and org structure' },
+        { icon: CalendarCheck, text: 'Attendance tracking and leave approvals' },
+        { icon: CreditCard, text: 'Payroll processing with downloadable payslips' },
+        { icon: BarChart3, text: 'Performance reviews and workforce reports' },
+      ]}
+    >
+      <h1 style={{ fontSize: 24, fontWeight: 600, color: '#0F172A', letterSpacing: '-0.02em', marginBottom: 6 }}>Sign in</h1>
+      <p style={{ color: '#64748B', fontSize: 14, marginBottom: 28 }}>Enter your credentials to access your workspace.</p>
 
-      {/* LEFT — form panel */}
-      <div style={{ width: '45%', minWidth: 380, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '60px 48px', background: '#fff', boxShadow: '4px 0 24px rgba(0,0,0,0.04)' }}>
-        {/* Logo */}
-        <div style={{ marginBottom: 40, display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div style={{ width: 40, height: 40, borderRadius: 12, background: 'linear-gradient(135deg,#2563EB,#14B8A6)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <span style={{ color: '#fff', fontFamily: 'Syne,sans-serif', fontWeight: 800, fontSize: 18 }}>E</span>
+      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <label htmlFor="email" style={{ fontSize: 13, fontWeight: 500, color: '#334155' }}>Email address</label>
+          <div style={{ position: 'relative' }}>
+            <Mail size={16} color="#94A3B8" style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+            <input id="email" type="email" autoComplete="username" value={email}
+              onChange={e => { setEmail(e.target.value); setSelectedDemo(null); }}
+              placeholder="name@company.com" className="ems-field" style={{ paddingLeft: 38, height: 42 }} />
           </div>
-          <span style={{ fontFamily: 'Syne,sans-serif', fontWeight: 800, fontSize: 22, color: '#111827' }}>EMS</span>
         </div>
 
-        <div style={{ width: '100%', maxWidth: 380 }}>
-          <h2 style={{ fontFamily: 'Syne,sans-serif', fontWeight: 800, fontSize: 28, color: '#111827', marginBottom: 8 }}>Welcome back</h2>
-          <p style={{ color: '#6B7280', fontSize: 15, marginBottom: 36 }}>Sign in to your workspace</p>
-
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-            {/* Email */}
-            <div>
-              <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 7 }}>Email address</label>
-              <div style={{ position: 'relative' }}>
-                <Mail size={15} color="#9CA3AF" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)' }} />
-                <input type="email" value={email} onChange={e => setEmail(e.target.value)}
-                  placeholder="admin@ems.com"
-                  style={{ width: '100%', padding: '11px 14px 11px 40px', border: '1.5px solid #E5E7EB', borderRadius: 12, fontSize: 14, fontFamily: 'DM Sans,sans-serif', color: '#111827', outline: 'none', transition: 'border-color 0.15s' }}
-                  onFocus={e => e.target.style.borderColor='#2563EB'} onBlur={e => e.target.style.borderColor='#E5E7EB'}
-                />
-              </div>
-            </div>
-
-            {/* Password */}
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 7 }}>
-                <label style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>Password</label>
-                <a href="#" style={{ fontSize: 12, color: '#2563EB', fontWeight: 500 }}>Forgot password?</a>
-              </div>
-              <div style={{ position: 'relative' }}>
-                <Lock size={15} color="#9CA3AF" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)' }} />
-                <input type={showPw ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  style={{ width: '100%', padding: '11px 44px 11px 40px', border: '1.5px solid #E5E7EB', borderRadius: 12, fontSize: 14, fontFamily: 'DM Sans,sans-serif', color: '#111827', outline: 'none', transition: 'border-color 0.15s' }}
-                  onFocus={e => e.target.style.borderColor='#2563EB'} onBlur={e => e.target.style.borderColor='#E5E7EB'}
-                />
-                <button type="button" onClick={() => setShowPw(s => !s)}
-                  style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#9CA3AF', display: 'flex', alignItems: 'center' }}>
-                  {showPw ? <EyeOff size={15} /> : <Eye size={15} />}
-                </button>
-              </div>
-            </div>
-
-            {/* Submit */}
-            <button type="submit" disabled={loading}
-              style={{ background: 'linear-gradient(135deg,#2563EB,#1D4ED8)', color: '#fff', border: 'none', borderRadius: 12, padding: '13px', fontSize: 15, fontWeight: 700, fontFamily: 'DM Sans,sans-serif', cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.7 : 1, transition: 'opacity 0.15s', marginTop: 4 }}>
-              {loading ? 'Signing in…' : 'Sign in'}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <label htmlFor="password" style={{ fontSize: 13, fontWeight: 500, color: '#334155' }}>Password</label>
+          <div style={{ position: 'relative' }}>
+            <Lock size={16} color="#94A3B8" style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+            <input id="password" type={showPw ? 'text' : 'password'} autoComplete="current-password" value={password}
+              onChange={e => { setPassword(e.target.value); setSelectedDemo(null); }}
+              placeholder="Enter your password" className="ems-field" style={{ paddingLeft: 38, paddingRight: 42, height: 42 }} />
+            <button type="button" onClick={() => setShowPw(s => !s)} aria-label={showPw ? 'Hide password' : 'Show password'}
+              style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#64748B', display: 'flex', padding: 6 }}>
+              {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
-          </form>
-
-          {/* Demo creds hint */}
-          <div style={{ marginTop: 24, background: '#F0F9FF', border: '1px solid #BAE6FD', borderRadius: 12, padding: '14px 16px' }}>
-            <p style={{ fontSize: 12, fontWeight: 700, color: '#0369A1', marginBottom: 6 }}>Demo Credentials</p>
-            <p style={{ fontSize: 12, color: '#0C4A6E' }}>Admin: admin@ems.com</p>
-            <p style={{ fontSize: 12, color: '#0C4A6E' }}>HR: priya.hr@ems.com</p>
-            <p style={{ fontSize: 12, color: '#0C4A6E' }}>Employee: arjun.k@ems.com</p>
-            <p style={{ fontSize: 12, color: '#0C4A6E', marginTop: 4 }}>Password: <strong>password</strong></p>
-          </div>
-
-          <p style={{ textAlign: 'center', fontSize: 13, color: '#9CA3AF', marginTop: 20 }}>
-            Don't have an account? <Link to="/register" style={{ color: '#2563EB', fontWeight: 600 }}>Create one</Link>
-          </p>
-        </div>
-      </div>
-
-      {/* RIGHT — illustration panel */}
-      <div style={{ flex: 1, position: 'relative', overflow: 'hidden', background: 'linear-gradient(145deg,#1E3A8A 0%,#2563EB 40%,#0EA5E9 75%,#14B8A6 100%)' }}>
-        {/* Decorative blobs */}
-        <div style={{ position: 'absolute', top: -80, right: -80, width: 320, height: 320, borderRadius: '50%', background: 'rgba(255,255,255,0.06)' }} />
-        <div style={{ position: 'absolute', bottom: -60, left: -60, width: 240, height: 240, borderRadius: '50%', background: 'rgba(255,255,255,0.05)' }} />
-        <div style={{ position: 'absolute', top: '30%', left: '20%', width: 160, height: 160, borderRadius: '50%', background: 'rgba(255,255,255,0.04)' }} />
-
-        {/* Center text */}
-        <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 48 }}>
-          <p style={{ fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,0.6)', textTransform: 'uppercase', letterSpacing: '0.15em', marginBottom: 16 }}>Enterprise HR Platform</p>
-          <h2 style={{ fontFamily: 'Syne,sans-serif', fontWeight: 800, fontSize: 36, color: '#fff', textAlign: 'center', lineHeight: 1.15, marginBottom: 16, maxWidth: 340 }}>
-            Manage your workforce with clarity
-          </h2>
-          <p style={{ color: 'rgba(255,255,255,0.65)', textAlign: 'center', fontSize: 15, maxWidth: 300, lineHeight: 1.6 }}>
-            One unified platform for HR ops, attendance, payroll, and performance.
-          </p>
-
-          {/* Float cards */}
-          <div style={{ marginTop: 48, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, width: '100%', maxWidth: 380 }}>
-            <FloatCard icon={Users} label="Total Employees" value="248" color="#2563EB" />
-            <FloatCard icon={TrendingUp} label="Attendance Rate" value="94.2%" color="#10B981" />
-            <FloatCard icon={Calendar} label="Pending Leaves" value="12" color="#F59E0B" />
-            <FloatCard icon={DollarSign} label="Payroll / Mo" value="₹24.6L" color="#14B8A6" />
           </div>
         </div>
+
+        <button ref={submitRef} type="submit" disabled={loading}
+          style={{ height: 42, background: '#1D4ED8', color: '#fff', border: 'none', borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.7 : 1, marginTop: 4, boxShadow: '0 1px 2px rgba(15,23,42,0.1)', transition: 'background 0.15s' }}
+          onMouseEnter={e => { if (!loading) e.currentTarget.style.background = '#1E40AF'; }}
+          onMouseLeave={e => { e.currentTarget.style.background = '#1D4ED8'; }}>
+          {loading ? 'Signing in…' : 'Sign in'}
+        </button>
+      </form>
+
+      {/* Demo accounts */}
+      <div style={{ marginTop: 28 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+          <div style={{ flex: 1, height: 1, background: '#E2E8F0' }} />
+          <span style={{ fontSize: 12, fontWeight: 500, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Demo accounts</span>
+          <div style={{ flex: 1, height: 1, background: '#E2E8F0' }} />
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+          {DEMO_ACCOUNTS.map(acc => {
+            const active = selectedDemo === acc.email;
+            const Icon = acc.icon;
+            return (
+              <button key={acc.email} type="button" onClick={() => fillDemo(acc)}
+                title={`Fill in ${acc.email}`} aria-pressed={active}
+                style={{
+                  position: 'relative', textAlign: 'left', padding: '12px', borderRadius: 10, cursor: 'pointer',
+                  background: active ? '#EFF6FF' : '#fff',
+                  border: `1px solid ${active ? '#1D4ED8' : '#E2E8F0'}`,
+                  boxShadow: active ? '0 0 0 3px rgba(29,78,216,0.12)' : '0 1px 2px rgba(15,23,42,0.04)',
+                  transition: 'border-color 0.15s, background 0.15s',
+                }}
+                onMouseEnter={e => { if (!active) e.currentTarget.style.borderColor = '#94A3B8'; }}
+                onMouseLeave={e => { if (!active) e.currentTarget.style.borderColor = '#E2E8F0'; }}>
+                {active && (
+                  <span style={{ position: 'absolute', top: 8, right: 8, width: 16, height: 16, borderRadius: '50%', background: '#1D4ED8', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Check size={11} color="#fff" strokeWidth={3} />
+                  </span>
+                )}
+                <Icon size={18} color={active ? '#1D4ED8' : '#475569'} />
+                <div style={{ fontSize: 13, fontWeight: 600, color: '#0F172A', marginTop: 8 }}>{acc.role}</div>
+                <div style={{ fontSize: 12, color: '#64748B' }}>{acc.desc}</div>
+              </button>
+            );
+          })}
+        </div>
+        <p style={{ fontSize: 12, color: '#64748B', marginTop: 10, textAlign: 'center' }}>
+          Select an account to fill in its credentials, then sign in.
+        </p>
       </div>
-    </div>
+
+      <p style={{ textAlign: 'center', fontSize: 14, color: '#64748B', marginTop: 28 }}>
+        Don't have an account? <Link to="/register" style={{ color: '#1D4ED8', fontWeight: 600 }}>Create one</Link>
+      </p>
+    </AuthShell>
   );
 }

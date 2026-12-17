@@ -6,6 +6,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.stereotype.Repository;
 import java.time.LocalDate;
 import java.util.List;
@@ -25,4 +26,8 @@ public interface AttendanceRepository extends JpaRepository<Attendance, Long> {
 
     @Query("SELECT a.status, COUNT(a) FROM Attendance a WHERE a.employee.id = :empId GROUP BY a.status")
     List<Object[]> getAttendanceSummaryByEmployee(@Param("empId") Long empId);
+
+    @Modifying
+    @Query("DELETE FROM Attendance x WHERE x.employee.id = :empId")
+    void deleteByEmployeeId(@Param("empId") Long empId);
 }

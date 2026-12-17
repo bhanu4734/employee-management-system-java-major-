@@ -6,6 +6,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.stereotype.Repository;
 import java.util.List;
 
@@ -21,4 +22,8 @@ public interface PerformanceReviewRepository extends JpaRepository<PerformanceRe
 
     @Query("SELECT p.rating, COUNT(p) FROM PerformanceReview p GROUP BY p.rating")
     List<Object[]> getRatingDistribution();
+
+    @Modifying
+    @Query("DELETE FROM PerformanceReview x WHERE x.employee.id = :empId")
+    void deleteByEmployeeId(@Param("empId") Long empId);
 }

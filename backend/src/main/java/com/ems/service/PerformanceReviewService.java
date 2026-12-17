@@ -56,10 +56,17 @@ public class PerformanceReviewService {
     @Transactional
     public PerformanceReview updateReview(Long id, PerformanceReviewRequest request) {
         PerformanceReview review = getReviewById(id);
+        Long employeeId = request.getEmployeeId();
+        if (!review.getEmployee().getId().equals(employeeId)) {
+            review.setEmployee(employeeRepository.findById(employeeId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Employee", "id", employeeId)));
+        }
         review.setRating(request.getRating());
         review.setComments(request.getComments());
         review.setGoals(request.getGoals());
         review.setReviewDate(request.getReviewDate());
+        review.setReviewPeriod(request.getReviewPeriod());
+        review.setReviewYear(request.getReviewYear());
         return performanceReviewRepository.save(review);
     }
 

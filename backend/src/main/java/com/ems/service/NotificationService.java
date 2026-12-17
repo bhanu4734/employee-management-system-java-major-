@@ -21,22 +21,38 @@ public class NotificationService {
     private final NotificationRepository notificationRepository;
     private final UserRepository userRepository;
 
+    /**
+     * Sends a notification to a single user (when userId is given) or to every user of the
+     * target role. Each recipient gets their own row so read/delete state is per user.
+     * Returns the number of notifications created.
+     */
     @Transactional
-    public Notification createNotification(NotificationRequest request) {
-        User user = null;
+    public int createNotification(NotificationRequest request) {
+        List<User> recipients;
         if (request.getUserId() != null) {
-            user = userRepository.findById(request.getUserId()).orElse(null);
+            User user = userRepository.findById(request.getUserId())
+                    .orElseThrow(() -> new ResourceNotFoundException("User", "id", request.getUserId()));
+            recipients = List.of(user);
+        } else {
+            Notification.TargetRole target = request.getTargetRole() != null
+                    ? request.getTargetRole() : Notification.TargetRole.ALL;
+            recipients = target == Notification.TargetRole.ALL
+                    ? userRepository.findAll()
+                    : userRepository.findByRole(User.Role.valueOf(target.name()));
         }
 
-        Notification notification = Notification.builder()
-                .title(request.getTitle())
-                .message(request.getMessage())
-                .type(request.getType())
-                .targetRole(request.getTargetRole())
-                .user(user)
-                .build();
+        List<Notification> notifications = recipients.stream()
+                .map(user -> Notification.builder()
+                        .title(request.getTitle())
+                        .message(request.getMessage())
+                        .type(request.getType())
+                        .targetRole(request.getTargetRole())
+                        .user(user)
+                        .build())
+                .toList();
 
-        return notificationRepository.save(notification);
+        notificationRepository.saveAll(notifications);
+        return notifications.size();
     }
 
     public Page<Notification> getUserNotifications(Long userId, Pageable pageable) {

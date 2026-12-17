@@ -5,6 +5,7 @@ import com.ems.entity.Department;
 import com.ems.exception.DuplicateResourceException;
 import com.ems.exception.ResourceNotFoundException;
 import com.ems.repository.DepartmentRepository;
+import com.ems.repository.EmployeeRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,14 +17,16 @@ import java.util.List;
 public class DepartmentService {
 
     private final DepartmentRepository departmentRepository;
+    private final EmployeeRepository employeeRepository;
 
     @Transactional
     public Department createDepartment(DepartmentRequest request) {
-        if (departmentRepository.existsByDepartmentName(request.getDepartmentName())) {
-            throw new DuplicateResourceException("Department already exists: " + request.getDepartmentName());
+        String name = request.getDepartmentName().trim();
+        if (departmentRepository.existsByDepartmentName(name)) {
+            throw new DuplicateResourceException("Department already exists: " + name);
         }
         Department department = Department.builder()
-                .departmentName(request.getDepartmentName())
+                .departmentName(name)
                 .description(request.getDescription())
                 .build();
         return departmentRepository.save(department);
@@ -41,7 +44,13 @@ public class DepartmentService {
     @Transactional
     public Department updateDepartment(Long id, DepartmentRequest request) {
         Department department = getDepartmentById(id);
-        department.setDepartmentName(request.getDepartmentName());
+        String name = request.getDepartmentName().trim();
+        departmentRepository.findByDepartmentName(name)
+                .filter(other -> !other.getId().equals(id))
+                .ifPresent(other -> {
+                    throw new DuplicateResourceException("Department already exists: " + name);
+                });
+        department.setDepartmentName(name);
         department.setDescription(request.getDescription());
         return departmentRepository.save(department);
     }
@@ -51,6 +60,8 @@ public class DepartmentService {
         if (!departmentRepository.existsById(id)) {
             throw new ResourceNotFoundException("Department", "id", id);
         }
+        // Employees in this department become unassigned instead of blocking the delete
+        employeeRepository.unassignDepartment(id);
         departmentRepository.deleteById(id);
     }
 }
